@@ -649,6 +649,26 @@ test("conserve les liens hors des cadres de résumé ciblés", async ({ page }) 
   await expect(page.locator("#species-feature [data-dd55-open='species-orc']")).toHaveCount(1);
 });
 
+test("distingue Darkvision dans la description, l’aptitude et les sorts après réaffichage", async ({ page }) => {
+  const trait = '<div role="row"><h3 id="trait-name">Darkvision</h3></div><p id="prose">Permet la <strong>vision dans le noir</strong> ; des <em>soins</em> restent possibles.</p>';
+  const spell = '<div class="spell-row"><h3 id="spell-name">Darkvision</h3></div>';
+  await page.setContent(`${sheetSignature}<div>Orc</div><section><h2>Features &amp; Traits</h2><div id="traits">${trait}</div></section><section><h2>Spells</h2><div id="spells">${spell}</div></section>`);
+  await loadBundle(page);
+
+  const link = page.locator("#spell-name [data-dd55-open='spell-vision-dans-le-noir']");
+  const check = async () => {
+    await expect(link).toHaveCount(1);
+    await expect(page.locator("#trait-name [data-dd55-open='species-orc']")).toHaveCount(1);
+    await expect(page.locator("#prose :is(.dd55-reference, .dd55-reference-host)")).toHaveCount(0);
+  };
+  await check();
+  await page.locator("#traits").evaluate((root, html) => { root.innerHTML = html; }, trait);
+  await page.locator("#spells").evaluate((root, html) => { root.innerHTML = html; }, spell);
+  await check();
+  await link.click();
+  await expect(page.locator("#dd55-companion").getByRole("heading", { name: "Vision dans le noir", exact: true })).toBeVisible();
+});
+
 test("supprime les références des cadres résumé, points de vie, sens et maîtrises", async ({ page }) => {
   await page.setContent(`${sheetSignature}<section class="character-summary"><span>Rogue 3</span><span>Exp: 0/2700</span><span>Proficiency Bonus +2</span><button>Inspiration</button><button>Initiative</button></section><section class="health-panel"><h2>HIT POINTS</h2><span>Current</span><span>Maximum</span><button>Damage</button><button id="heal-summary">Heal</button></section><section class="senses-panel"><h2>SENSES</h2><span id="darkvision-summary">Darkvision</span></section><section class="proficiencies-panel"><h2>PROFICIENCIES & LANGUAGES</h2><span id="light-summary">Light</span></section><section><h2>Spells</h2><h3 id="real-heal-spell">Heal</h3></section>`);
   await loadBundle(page);

@@ -6,6 +6,9 @@ import type { Preferences, Reference } from "../types";
 
 const SKIP_SELECTOR = "#dd55-companion, #dd55-launcher, script, style, textarea, input, [contenteditable='true'], .dd55-reference, .dd55-content-translation";
 const restrictReferenceContexts = true;
+const REFERENCE_PROSE = "p, blockquote, .description, .spell-details";
+const SPELL_LINK_HOST = ".dd55-reference-host:is([data-dd55-link-entry^='spell-'], [data-dd55-link-external^='https://www.aidedd.org/spell/fr/'])";
+
 const originalText = new WeakMap<Text, string>();
 const translatedTextNodes = new WeakSet<Text>();
 const translationLookup = new Map(Object.entries(translations).map(([english, french]) => [english.toLocaleLowerCase("en"), french]));
@@ -490,8 +493,25 @@ function appendCompendiumReference(element: HTMLElement, entry: CompendiumEntry)
   element.append(badge);
 }
 
+function isExplicitSpellContext(element: HTMLElement): boolean {
+  if (element.closest(".spell-row, .spell-header, .spell-name")) return true;
+  const heading = element.closest("section")?.querySelector(":scope > h2, :scope > [role='heading']");
+  const label = normalizeName(heading?.textContent ?? "");
+  return label === "spells" || label === "sorts";
+}
+
+function clearSpellLinkInProse(host: HTMLElement): void {
+  if (!host.closest(REFERENCE_PROSE)) return;
+  host.querySelector(":scope > .dd55-reference")?.remove();
+  unmarkReferenceHost(host);
+  if (host.title === "Ouvrir dans le compendium français" || host.title === "Ouvrir la référence AideDD") {
+    host.removeAttribute("title");
+  }
+}
+
 function appendReference(element: HTMLElement, match: Reference, kind: "spell" | "feat", preferences: Preferences): void {
-    if (skipReference(element)) return;
+    // Un fragment de description peut avoir le même libellé qu’un sort sans en être un.
+    if (skipReference(element) || (kind === "spell" && element.closest(REFERENCE_PROSE))) return;
     const local = match.compendiumId
       ? compendiumEntries.find(entry => entry.id === match.compendiumId)
       : findCompendiumEntry(match.nameFr, kind);
@@ -554,6 +574,8 @@ function enrichClassContent(root: ParentNode): void {
       ? [...element.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join(" ").trim()
       : element.textContent?.trim() ?? "";
     if (!raw || raw.length > 90) return;
+    if (element.closest(REFERENCE_PROSE)) return;
+    if (referenceIndex.get(normalizeName(raw))?.kind === "spell" && isExplicitSpellContext(element)) return;
     const content = findClassFeature(raw, className, speciesName);
     if (content) appendCompendiumReference(element, content.entry);
   });
@@ -577,6 +599,8 @@ export function enhanceSheet(root: ParentNode, preferences: Preferences): void {
   }
   // Les mises à jour partielles de Roll20 ne doivent jamais supprimer les liens
   // valides situés ailleurs dans la fiche. Le nettoyage reste limité à la racine modifiée.
+  root.querySelectorAll<HTMLElement>(SPELL_LINK_HOST).forEach(clearSpellLinkInProse);
+  if (root instanceof HTMLElement && root.matches(SPELL_LINK_HOST)) clearSpellLinkInProse(root);
   const referenceScope = root;
   referenceScope.querySelectorAll<HTMLElement>(".dd55-reference").forEach(reference => {
     if (restrictReferenceContexts && reference.parentElement && isExcludedReferenceContext(reference.parentElement)) {

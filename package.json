@@ -9,7 +9,7 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite build --watch",
-    "test": "vitest run --exclude tests/e2e/**",
+    "test": "vitest run --exclude \"tests/e2e/**\"",
     "test:mutation": "stryker run",
     "test:e2e": "npm run build && playwright test",
     "icons": "node scripts/generate-icons.mjs",
